@@ -1,30 +1,545 @@
-@top Program { expression* }
+// A Lezer grammar for ReasonML, the JavaScript-like syntax for OCaml.
 
-@skip { LineComment | whitespace }
+@precedence {
+  member,
+  call,
+  deref,
+  prefix,
+  fastPipe @left,
+  power @right,
+  times @left,
+  plus @left,
+  concat @right,
+  rel @left,
+  and @right,
+  or @right,
+  pipe @left,
+  ternary @right,
+  assign @right,
+  constraint,
+  arrow @right,
+  fun @right,
+  ifElse @right,
+  orPattern @left,
+  alias,
+  typeArrow @right
+}
+
+@top Program { items }
+
+// Items are separated by semicolons. A missing semicolon is inserted when the
+// next token can't continue the item, so `let a = 1` on its own line works.
+items { (item sep | ";")* item? }
+
+sep { ";" | insertSemi }
+
+@skip { space | LineComment | BlockComment }
+
+// Structure items, which are also the items of a module or module type body.
+item {
+  Attribute* (
+    LetDeclaration |
+    TypeDeclaration |
+    ModuleDeclaration |
+    ModuleTypeDeclaration |
+    OpenDeclaration |
+    IncludeDeclaration |
+    ExceptionDeclaration |
+    ExternalDeclaration
+  ) |
+  FloatingAttribute |
+  expression
+}
+
+LetDeclaration {
+  kw<"let"> (kw<"rec"> | kw<"nonrec">)? letBinding (kw<"and"> Attribute* letBinding)*
+}
+
+// A let with no `=` is a value signature in an interface or module type.
+letBinding {
+  Binding { pattern (":" type)? ("=" expression)? } |
+  FunctionBinding { VariableDefinition ParamList (":" simpleType)? "=" expression }
+}
+
+TypeDeclaration {
+  kw<"type"> (kw<"rec"> | kw<"nonrec">)? typeBinding (kw<"and"> Attribute* typeBinding)*
+}
+
+typeBinding {
+  TypeBinding {
+    (ModulePrefix? TypeDefinition) TypeParams? (("=" | "+=") kw<"private">? typeBody)? TypeConstraint*
+  }
+}
+
+TypeParams { "(" commaSep<Variance? (TypeVariable | Wildcard)> ")" }
+
+Variance { "+" | "-" }
+
+TypeConstraint { kw<"constraint"> type "=" type }
+
+typeBody {
+  VariantDeclaration |
+  RecordDeclaration |
+  OpenVariant { ".." } |
+  type ("=" kw<"private">? (VariantDeclaration | RecordDeclaration))?
+}
+
+VariantDeclaration {
+  "|"? ConstructorDeclaration ("|" ConstructorDeclaration)*
+}
+
+ConstructorDeclaration {
+  Attribute* ConstructorDefinition ("(" commaSep1<type | RecordDeclaration> ")")? (":" type)?
+}
+
+RecordDeclaration {
+  "{" commaSep1<FieldDeclaration> "}"
+}
+
+FieldDeclaration {
+  Attribute* kw<"mutable">? (PropertyDefinition | String) "?"? ":" type
+}
+
+ModuleDeclaration {
+  kw<"module"> kw<"rec">? moduleBinding (kw<"and"> moduleBinding)*
+}
+
+moduleBinding {
+  ModuleDefinition (":" moduleType)? ("=" moduleExpression)?
+}
+
+ModuleTypeDeclaration {
+  kw<"module"> kw<"type"> ModuleDefinition ("=" moduleType)?
+}
+
+OpenDeclaration { kw<"open"> "!"? ModulePath }
+
+IncludeDeclaration { kw<"include"> (moduleExpression | moduleTypeOf) }
+
+ExceptionDeclaration {
+  kw<"exception"> ConstructorDefinition ("(" commaSep1<type | RecordDeclaration> ")")? ("=" ModulePath)?
+}
+
+ExternalDeclaration {
+  kw<"external"> (VariableDefinition | OperatorDefinition) ":" type "=" String+
+}
+
+// Modules
+
+ModulePath { ModulePrefix? ModuleName }
+
+moduleExpression {
+  ModulePath |
+  ModuleBody { "{" items "}" } |
+  FunctorApplication { moduleExpression !call "(" commaSep<moduleExpression> ")" } |
+  Functor { "(" commaSep<FunctorParameter> ")" (":" moduleType)? "=>" moduleExpression } |
+  UnpackExpression { kw<"unpack"> "(" expression (":" moduleType)? ")" } |
+  Extension
+}
+
+FunctorParameter { ModuleDefinition ":" moduleType }
+
+moduleType {
+  ModulePath |
+  ModuleTypeBody { "{" items "}" } |
+  ModuleTypeWith { moduleType !member kw<"with"> withConstraint } |
+  FunctorType { "(" commaSep<FunctorParameter> ")" !arrow "=>" moduleType } |
+  moduleTypeOf
+}
+
+moduleTypeOf { ModuleTypeOf { kw<"module"> kw<"type"> kw<"of"> moduleExpression } }
+
+withConstraint {
+  kw<"type"> ModulePrefix? TypeName TypeParams? ("=" | ":=") type |
+  kw<"module"> ModulePath ("=" | ":=") ModulePath
+}
+
+// Types
+
+type {
+  simpleType |
+  FunctionType { (simpleType | TypeVariable) !typeArrow "=>" type } |
+  PolymorphicType { TypeVariable+ "." type }
+}
+
+simpleType {
+  TypeVariable |
+  Wildcard |
+  TypeName |
+  QualifiedType { ModulePrefix TypeName } |
+  TypeApplication { (TypeName | QualifiedType { ModulePrefix TypeName }) TypeArguments } |
+  TupleType |
+  PolyVariantType |
+  ObjectType |
+  PackageType { kw<"module"> "(" ModulePath ")" } |
+  Extension
+}
+
+TypeArguments { "(" commaSep1<type> ")" }
+
+// A parenthesised list of types is a tuple, or the parameters of a function
+// type when an arrow follows, so it may hold labelled parameters.
+TupleType {
+  "(" "."? commaSep<typeItem> ")"
+}
+
+typeItem {
+  type |
+  LabeledType { "~" LabelName ":" type ("=" "?")? }
+}
+
+PolyVariantType {
+  "[" (">" | "<")? "|"? polyVariantCase ("|" polyVariantCase)* "]"
+}
+
+polyVariantCase {
+  PolyVariant ("(" commaSep1<type> ")")? | type
+}
+
+ObjectType {
+  "{" ("." | "..") commaSep<ObjectField { (String | PropertyDefinition) ":" type }> "}"
+}
+
+// Expressions
 
 expression {
-  literal
+  simpleExpression |
+  ArrowFunction |
+  FunExpression |
+  IfExpression |
+  SwitchExpression |
+  TryExpression |
+  WhileExpression |
+  ForExpression |
+  UnaryExpression {
+    !prefix (ArithOp<"-" | "-." | "+" | "+."> | LogicOp<"!">) expression
+  } |
+  BinaryExpression {
+    expression !power ArithOp<"**"> expression |
+    expression !times (ArithOp<"*" | "/" | "*." | "/."> | kwOp<"mod" | "land" | "lor" | "lxor">) expression |
+    expression !times kwOp<"lsl" | "lsr" | "asr"> expression |
+    expression !plus ArithOp<"+" | "-" | "+." | "-."> expression |
+    expression !concat (ConcatOp<"++" | "@" | "^"> | ArithOp<"::">) expression |
+    expression !rel CompareOp<"==" | "!=" | "===" | "!==" | "<" | ">" | "<=" | ">=" | "<=>"> expression |
+    expression !rel CustomOp expression |
+    expression !and LogicOp<"&&" | "&"> expression |
+    expression !or (LogicOp<"||"> | kwOp<"or">) expression |
+    expression !pipe PipeOp<"|>" | "|."> expression |
+    expression !fastPipe PipeOp<"->"> expression
+  } |
+  TernaryExpression { expression !ternary "?" expression ":" expression } |
+  AssignExpression { expression !assign ("=" | ":=") expression } |
+  AssertExpression { kw<"assert"> !prefix expression } |
+  LazyExpression { kw<"lazy"> !prefix expression }
+}
+
+simpleExpression {
+  VariableName |
+  Constructor ~arrow |
+  PolyVariant |
+  Wildcard ~arrow |
+  QualifiedName { ModulePrefix (VariableName | Constructor ~arrow) } |
+  LocalOpen { ModulePrefix (ParenthesizedExpression | ListExpression | ArrayExpression | RecordExpression) } |
+  literal |
+  ParenthesizedExpression |
+  TupleExpression |
+  Unit ~arrow |
+  OperatorName |
+  PackExpression |
+  ListExpression |
+  ArrayExpression |
+  RecordExpression |
+  Block |
+  Extension |
+  CallExpression { simpleExpression !call Arguments } |
+  FieldExpression { simpleExpression !member "." (PropertyName | ModulePrefix PropertyName) } |
+  IndexExpression { simpleExpression !member "[" expression "]" } |
+  StringIndexExpression { simpleExpression !member "." "[" expression "]" } |
+  ObjectFieldExpression { simpleExpression !member "##" PropertyName } |
+  DerefExpression { simpleExpression !deref "^" }
 }
 
 literal {
-  BooleanLiteral |
-  IntegerLiteral |  
-  FloatingPointLiteral
+  Number | String | QuotedString | Char | Boolean
+}
+
+Boolean { @specialize<identifier, "true" | "false"> }
+
+ParenthesizedExpression {
+  "(" expression (TypeAnnotation (":>" type)? | ":>" type)? ")"
+}
+
+TupleExpression {
+  "(" expression ~arrow ("," expression?)+ ")"
+}
+
+Unit { "(" ")" }
+
+OperatorName { "(" operator ")" }
+
+PackExpression { "(" kw<"module"> moduleExpression (":" moduleType)? ")" }
+
+ListExpression {
+  "[" commaSep<expression | Spread> "]"
+}
+
+Spread { "..." expression }
+
+ArrayExpression {
+  "[|" commaSep<expression | Spread> "|]"
+}
+
+RecordExpression {
+  "{" (
+    Spread ("," commaSep<Field>)? |
+    recordField ("," commaSep<Field>)? |
+    PropertyName ~arrow "," commaSep<Field>
+  ) "}"
+}
+
+recordField[@name=Field] {
+  (PropertyName ~arrow | ModulePrefix PropertyName | String) ":" expression
+}
+
+Field {
+  (PropertyName | ModulePrefix PropertyName | String) (":" expression)?
+}
+
+Block { "{" items "}" }
+
+Arguments {
+  "(" "."? commaSep<argument> ")"
+}
+
+argument {
+  expression |
+  LabeledArgument { "~" LabelName ("?" | TypeAnnotation)? ("=" "?"? expression)? }
+}
+
+ArrowFunction {
+  ((ParamList | Unit ~arrow) (":" simpleType)? | VariableDefinition ~arrow | Wildcard ~arrow) !arrow "=>" expression
+}
+
+ParamList {
+  "(" "."? commaSep1<parameter> ")" |
+  "(" "." ")"
+}
+
+// Function parameters share their first tokens with expressions, so only the
+// patterns that make sense as parameters are allowed here.
+paramPattern {
+  VariableDefinition ~arrow |
+  Wildcard ~arrow |
+  Unit ~arrow |
+  paramTuple[@name=TuplePattern] { "(" paramPattern ~arrow ("," paramPattern?)+ ")" } |
+  paramList[@name=ListPattern] { "[" commaSep1<paramPattern | paramRest[@name=RestPattern] { "..." paramPattern }> "]" } |
+  paramArray[@name=ArrayPattern] { "[|" commaSep1<paramPattern> "|]" } |
+  paramRecord[@name=RecordPattern] { "{" paramField ("," (paramField | Wildcard)?)* "}" } |
+  paramConstructor[@name=ConstructorPattern] { ModulePrefix? Constructor ~arrow (~arrow paramArguments[@name=PatternArguments] { "(" commaSep<paramPattern> ")" })? }
+}
+
+paramField[@name=FieldPattern] { PropertyName ~arrow (":" paramPattern)? }
+
+parameter {
+  Attribute* (
+    Parameter { paramPattern ~arrow (TypeAnnotation)? ("=" "?"? expression)? } |
+    LabeledParameter {
+      "~" LabelDefinition (kw<"as"> pattern)? TypeAnnotation? ("=" ("?" | "?"? expression))?
+    }
+  )
+}
+
+TypeAnnotation { ":" type }
+
+FunExpression {
+  kw<"fun"> "|"? funCase (!fun "|" funCase)*
+}
+
+IfExpression {
+  kw<"if"> "(" expression ")" expression (!ifElse kw<"else"> expression)?
+}
+
+SwitchExpression {
+  kw<"switch"> expression "{" MatchCase* "}"
+}
+
+TryExpression {
+  kw<"try"> expression "{" MatchCase* "}"
+}
+
+MatchCase {
+  "|" pattern Guard? "=>" caseBody
+}
+
+// The cases of a `fun` aren't wrapped in braces, so each body is a single
+// expression and the next `|` starts the next case.
+funCase[@name=MatchCase] { pattern Guard? "=>" expression }
+
+caseBody { caseItem (sep caseItem)* sep? }
+
+// A case body ends at the next `|`, so the items that may contain one (type
+// declarations) need braces around them.
+caseItem { Attribute* (LetDeclaration | OpenDeclaration) | expression }
+
+Guard { (kw<"when"> | kw<"if">) expression }
+
+WhileExpression {
+  kw<"while"> "(" expression ")" Block
+}
+
+ForExpression {
+  kw<"for"> "(" pattern kw<"in"> expression (kw<"to"> | kw<"downto">) expression ")" Block
+}
+
+// Patterns
+
+pattern {
+  simplePattern |
+  OrPattern { pattern !orPattern "|" pattern } |
+  AliasPattern { pattern !alias kw<"as"> VariableDefinition } |
+  ConstraintPattern { pattern !constraint ":" type } |
+  ExceptionPattern { kw<"exception"> simplePattern } |
+  LazyPattern { kw<"lazy"> simplePattern }
+}
+
+simplePattern {
+  VariableDefinition ~arrow |
+  Wildcard ~arrow |
+  literal ~arrow |
+  SignedNumber { ArithOp<"-" | "+" | "-." | "+."> Number } |
+  RangePattern { (Char | Number) ".." (Char | Number) } |
+  Unit ~arrow |
+  OperatorDefinition |
+  ConstructorPattern |
+  PolyVariantPattern { PolyVariant ~arrow PatternArguments? } |
+  TuplePattern { "(" pattern ~arrow ("," pattern?)+ ")" } |
+  ParenthesizedPattern { "(" pattern ~arrow ")" } |
+  ListPattern { "[" commaSep<pattern | RestPattern { "..." pattern }> "]" } |
+  ArrayPattern { "[|" commaSep<pattern> "|]" } |
+  RecordPattern { "{" commaSep1<FieldPattern | Wildcard> "}" } |
+  PackPattern { "(" kw<"module"> ModuleDefinition (":" moduleType)? ")" } |
+  Extension
+}
+
+ConstructorPattern {
+  ModulePrefix? Constructor ~arrow PatternArguments?
+}
+
+PatternArguments { "(" commaSep<pattern> ")" }
+
+FieldPattern {
+  ModulePrefix? PropertyName ~arrow (":" pattern)?
+}
+
+OperatorDefinition { "(" operator ")" }
+
+// Attributes and extension points such as [@bs.val] and [%re "/a/"]
+
+Attribute { ("[@" | "[@@") AttributeName payload? "]" }
+
+FloatingAttribute { "[@@@" AttributeName payload? "]" }
+
+Extension { ("[%" | "[%%") AttributeName payload? "]" }
+
+payload { item (sep item)* sep? | ":" type | "?" pattern }
+
+AttributeName { (identifier | uppercaseIdentifier | ModulePrefix (identifier | uppercaseIdentifier)) ("." (identifier | uppercaseIdentifier | kwName))* }
+
+kwName { kw<"type"> | kw<"module"> | kw<"open"> }
+
+operator {
+  ArithOp<"-" | "-." | "+" | "+." | "*" | "/" | "*." | "/." | "**" | "::"> |
+  LogicOp<"!" | "&&" | "||" | "&"> |
+  CompareOp<"==" | "!=" | "===" | "!==" | "<" | ">" | "<=" | ">=" | "<=>"> |
+  ConcatOp<"++" | "@" | "^"> |
+  PipeOp<"|>" | "->" | "|."> |
+  CustomOp |
+  kwOp<"mod" | "land" | "lor" | "lxor" | "lsl" | "lsr" | "asr" | "or"> |
+  ":=" | "="
+}
+
+commaSep<content> { "" | content ("," content?)* }
+
+commaSep1<content> { content ("," content?)* }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+kwOp<term> { @specialize[@name=ArithOp]<identifier, term> }
+
+ArithOp<expr> { expr }
+LogicOp<expr> { expr }
+CompareOp<expr> { expr }
+ConcatOp<expr> { expr }
+PipeOp<expr> { expr }
+
+VariableName { identifier ~arrow }
+VariableDefinition { identifier ~arrow }
+TypeName { identifier }
+TypeDefinition { identifier }
+PropertyName { identifier ~arrow }
+PropertyDefinition { identifier }
+LabelName { identifier }
+LabelDefinition { identifier }
+Constructor { uppercaseIdentifier ~arrow }
+ConstructorDefinition { uppercaseIdentifier }
+ModuleName { uppercaseIdentifier }
+ModuleDefinition { uppercaseIdentifier }
+
+@external tokens blockComment from "./tokens" { BlockComment }
+@external tokens quotedString from "./tokens" { QuotedString }
+
+@skip {} {
+  String[isolate] { '"' (stringContent | Escape)* '"' }
 }
 
 @tokens {
-  whitespace { @whitespace+ }  
-  digit { @digit }
+  space { @whitespace+ }
 
-  IntegerLiteral { digit+ }
+  LineComment[isolate] { "//" ![\n]* }
 
-  FloatingPointLiteral { digit+ "." digit+ }
+  @precedence { LineComment, "/" }
 
-  BooleanLiteral { "true" | "false" }
+  identifierChar { @asciiLetter | @digit | "_" | "'" }
 
-  @precedence { FloatingPointLiteral, IntegerLiteral }
+  identifier { $[a-z] identifierChar* | "_" identifierChar+ }
 
-  LineComment { "//" ![\n]* }
+  uppercaseIdentifier { $[A-Z] identifierChar* }
+
+  ModulePrefix { ($[A-Z] identifierChar* ".")+ }
+
+  @precedence { ModulePrefix, uppercaseIdentifier }
+
+  Wildcard { "_" }
+
+  @precedence { identifier, Wildcard }
+
+
+  TypeVariable { "'" $[a-z_] identifierChar* }
+
+  PolyVariant { "`" (@asciiLetter | @digit | "_" | "'")+ }
+
+  Number {
+    (@digit (@digit | "_")* ("." (@digit | "_")*)? ($[eE] $[+\-]? @digit (@digit | "_")*)? |
+     "0" $[xX] $[0-9a-fA-F_]+ |
+     "0" $[oO] $[0-7_]+ |
+     "0" $[bB] $[01_]+) $[lLn]?
+  }
+
+  Char { "'" (![\\'\n] | "\\" (_ | @digit @digit @digit | "x" $[0-9a-fA-F] $[0-9a-fA-F])) "'" }
+
+  @precedence { Char, TypeVariable }
+
+  stringContent { ![\\"]+ }
+
+  Escape { "\\" (_ | @digit @digit @digit | "x" $[0-9a-fA-F] $[0-9a-fA-F] | "u{" $[0-9a-fA-F]+ "}") }
+
+  CustomOp { ">>=" | ">>" | "<<" | "=<<" | ">>|" | "<$>" | "<*>" | "<|>" | "<&>" | ">=>" | "@@" | "%>" }
+
+  "(" ")" "[" "]" "{" "}" "[|" "|]"
+  "[@" "[@@" "[@@@" "[%" "[%%"
+  "." ".." "..." "," ":" ";" "=" "=>" "|" "~" "?" "!" "^" "##" ":=" ":>" "+=" "%" "%%"
 }
+
+@external tokens insertSemicolon from "./tokens" { insertSemi }
 
 @detectDelim
