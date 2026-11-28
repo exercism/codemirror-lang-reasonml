@@ -144,6 +144,7 @@ moduleType {
   ModuleTypeBody { "{" items "}" } |
   ModuleTypeWith { moduleType !member kw<"with"> withConstraint } |
   FunctorType { "(" commaSep<FunctorParameter> ")" !arrow "=>" moduleType } |
+  ParenthesizedModuleType { "(" moduleType ")" } |
   moduleTypeOf
 }
 

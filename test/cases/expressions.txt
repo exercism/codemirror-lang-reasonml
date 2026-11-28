@@ -1,0 +1,106 @@
+# Pipes and calls
+
+let words = s |> Js.String.split(" ") |> Array.to_list;
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",BinaryExpression(BinaryExpression(VariableName,PipeOp,CallExpression(QualifiedName(ModulePrefix,VariableName),Arguments("(",String,")"))),PipeOp,QualifiedName(ModulePrefix,VariableName)))),";")
+
+# Fast pipe with a placeholder
+
+let n = s->Js.String.replace("-", "", _)->String.length;
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",BinaryExpression(BinaryExpression(VariableName,PipeOp,CallExpression(QualifiedName(ModulePrefix,VariableName),Arguments("(",String,",",String,",",Wildcard,")"))),PipeOp,QualifiedName(ModulePrefix,VariableName)))),";")
+
+# Switch with guards and list patterns
+
+let f = xs =>
+  switch (xs) {
+  | [] => 0
+  | [x, ...rest] when x > 0 => x + f(rest)
+  | _ => -1
+  };
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",ArrowFunction(VariableDefinition,"=>",SwitchExpression(switch,ParenthesizedExpression("(",VariableName,")"),"{",MatchCase("|",ListPattern("[","]"),"=>",Number),MatchCase("|",ListPattern("[",VariableDefinition,",",RestPattern("...",VariableDefinition),"]"),Guard(when,BinaryExpression(VariableName,CompareOp,Number)),"=>",BinaryExpression(VariableName,ArithOp,CallExpression(VariableName,Arguments("(",VariableName,")")))),MatchCase("|",Wildcard,"=>",UnaryExpression(ArithOp,Number)),"}")))),";")
+
+# Fun with cases
+
+let toInt = fun | Some(n) => n | None => 0;
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",FunExpression(fun,"|",MatchCase(ConstructorPattern(Constructor,PatternArguments("(",VariableDefinition,")")),"=>",VariableName),"|",MatchCase(ConstructorPattern(Constructor),"=>",Number)))),";")
+
+# If and else
+
+let sign = x => if (x > 0) { 1 } else if (x < 0) { -1 } else { 0 };
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",ArrowFunction(VariableDefinition,"=>",IfExpression(if,"(",BinaryExpression(VariableName,CompareOp,Number),")",Block("{",Number,"}"),else,IfExpression(if,"(",BinaryExpression(VariableName,CompareOp,Number),")",Block("{",UnaryExpression(ArithOp,Number),"}"),else,Block("{",Number,"}")))))),";")
+
+# Arrays, string index and references
+
+let first = s.[0];
+let a = [|1, 2, 3|];
+let count = ref(0);
+count := count^ + 1;
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",StringIndexExpression(VariableName,".","[",Number,"]"))),";",LetDeclaration(let,Binding(VariableDefinition,"=",ArrayExpression("[|",Number,",",Number,",",Number,"|]"))),";",LetDeclaration(let,Binding(VariableDefinition,"=",CallExpression(VariableName,Arguments("(",Number,")")))),";",AssignExpression(VariableName,":=",BinaryExpression(DerefExpression(VariableName,"^"),ArithOp,Number)),";")
+
+# Records and spread
+
+let p = {x: 1, y: 2};
+let q = {...p, x: 3};
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",RecordExpression("{",Field(PropertyName,":",Number),",",Field(PropertyName,":",Number),"}"))),";",LetDeclaration(let,Binding(VariableDefinition,"=",RecordExpression("{",Spread("...",VariableName),",",Field(PropertyName,":",Number),"}"))),";")
+
+# Extension and quoted strings
+
+let re = [%re "/[a-z]/g"];
+let greeting = {j|Hello $name|j};
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",Extension("[%",AttributeName,String,"]"))),";",LetDeclaration(let,Binding(VariableDefinition,"=",QuotedString)),";")
+
+# Operator definition
+
+let (>>) = (f, g, x) => g(f(x));
+
+==>
+
+Program(LetDeclaration(let,Binding(OperatorDefinition("(",CustomOp,")"),"=",ArrowFunction(ParamList("(",Parameter(VariableDefinition),",",Parameter(VariableDefinition),",",Parameter(VariableDefinition),")"),"=>",CallExpression(VariableName,Arguments("(",CallExpression(VariableName,Arguments("(",VariableName,")")),")"))))),";")
+
+# Loops and try
+
+for (i in 1 to n) {
+  Js.log(i);
+};
+while (i^ < n) {
+  incr(i);
+};
+let v = try (List.find(x => x > 1, xs)) {
+| Not_found => 0
+};
+
+==>
+
+Program(ForExpression(for,"(",VariableDefinition,in,Number,to,VariableName,")",Block("{",CallExpression(QualifiedName(ModulePrefix,VariableName),Arguments("(",VariableName,")")),";","}")),";",WhileExpression(while,"(",BinaryExpression(DerefExpression(VariableName,"^"),CompareOp,VariableName),")",Block("{",CallExpression(VariableName,Arguments("(",VariableName,")")),";","}")),";",LetDeclaration(let,Binding(VariableDefinition,"=",TryExpression(try,ParenthesizedExpression("(",CallExpression(QualifiedName(ModulePrefix,VariableName),Arguments("(",ArrowFunction(VariableDefinition,"=>",BinaryExpression(VariableName,CompareOp,Number)),",",VariableName,")")),")"),"{",MatchCase("|",ConstructorPattern(Constructor),"=>",Number),"}"))),";")
+
+# Nested comments
+
+/* outer /* inner */ still a comment */
+let x = 1;
+
+==>
+
+Program(BlockComment,LetDeclaration(let,Binding(VariableDefinition,"=",Number)),";")

@@ -11,22 +11,19 @@
             import { EditorView, basicSetup } from "codemirror";
             import { reasonml } from "./src/index.ts";
 
-            const doc = `
-      # Booleans
+            const doc = `type shape =
+  | Circle(float)
+  | Rect(float, float);
 
-      true
-      false
+/* The area of a shape */
+let area = shape =>
+  switch (shape) {
+  | Circle(r) => Js.Math._PI *. r *. r
+  | Rect(w, h) => w *. h
+  };
 
-      # Integers
-
-      5
-      1000
-
-      # Floating-point numbers
-
-      3.2
-      1.134123
-      `
+let total = shapes => shapes |> List.map(area) |> List.fold_left((+.), 0.0);
+`
 
             new EditorView({
               doc: doc,

@@ -1,0 +1,86 @@
+# Let binding with a type annotation
+
+let limit: int = 10;
+
+==>
+
+Program(LetDeclaration(let,Binding(ConstraintPattern(VariableDefinition,":",TypeName),"=",Number)),";")
+
+# Recursive function with labelled parameters
+
+let rec loop = (~acc, n) => n == 0 ? acc : loop(~acc=acc + n, n - 1);
+
+==>
+
+Program(LetDeclaration(let,rec,Binding(VariableDefinition,"=",ArrowFunction(ParamList("(",LabeledParameter("~",LabelDefinition),",",Parameter(VariableDefinition),")"),"=>",TernaryExpression(BinaryExpression(VariableName,CompareOp,Number),"?",VariableName,":",CallExpression(VariableName,Arguments("(",LabeledArgument("~",LabelName,"=",BinaryExpression(VariableName,ArithOp,VariableName)),",",BinaryExpression(VariableName,ArithOp,Number),")")))))),";")
+
+# Function sugar with a return type
+
+let hasMine(b: array(string), x: int): bool = b[x] == "*";
+
+==>
+
+Program(LetDeclaration(let,FunctionBinding(VariableDefinition,ParamList("(",Parameter(VariableDefinition,TypeAnnotation(":",TypeApplication(TypeName,TypeArguments("(",TypeName,")")))),",",Parameter(VariableDefinition,TypeAnnotation(":",TypeName)),")"),":",TypeName,"=",BinaryExpression(IndexExpression(VariableName,"[",VariableName,"]"),CompareOp,String))),";")
+
+# Variant type
+
+type shape =
+  | Circle(float)
+  | Rect(float, float);
+
+==>
+
+Program(TypeDeclaration(type,TypeBinding(TypeDefinition,"=",VariantDeclaration("|",ConstructorDeclaration(ConstructorDefinition,"(",TypeName,")"),"|",ConstructorDeclaration(ConstructorDefinition,"(",TypeName,",",TypeName,")")))),";")
+
+# Record type with a type parameter
+
+type box('a) = {value: 'a, mutable count: int};
+
+==>
+
+Program(TypeDeclaration(type,TypeBinding(TypeDefinition,TypeParams("(",TypeVariable,")"),"=",RecordDeclaration("{",FieldDeclaration(PropertyDefinition,":",TypeVariable),",",FieldDeclaration(mutable,PropertyDefinition,":",TypeName),"}"))),";")
+
+# Module and module type
+
+module type Ord = {
+  type t;
+  let compare: (t, t) => int;
+};
+
+module IntOrd = {
+  type t = int;
+  let compare = (a, b) => a - b;
+};
+
+==>
+
+Program(ModuleTypeDeclaration(module,type,ModuleDefinition,"=",ModuleTypeBody("{",TypeDeclaration(type,TypeBinding(TypeDefinition)),";",LetDeclaration(let,Binding(ConstraintPattern(VariableDefinition,":",FunctionType(TupleType("(",TypeName,",",TypeName,")"),"=>",TypeName)))),";","}")),";",ModuleDeclaration(module,ModuleDefinition,"=",ModuleBody("{",TypeDeclaration(type,TypeBinding(TypeDefinition,"=",TypeName)),";",LetDeclaration(let,Binding(VariableDefinition,"=",ArrowFunction(ParamList("(",Parameter(VariableDefinition),",",Parameter(VariableDefinition),")"),"=>",BinaryExpression(VariableName,ArithOp,VariableName)))),";","}")),";")
+
+# Functor with a constrained result
+
+module Make = (O: Ord) : (S with type t = O.t) => {
+  type t = O.t;
+};
+
+==>
+
+Program(ModuleDeclaration(module,ModuleDefinition,"=",Functor("(",FunctorParameter(ModuleDefinition,":",ModulePath(ModuleName)),")",":",ParenthesizedModuleType("(",ModuleTypeWith(ModulePath(ModuleName),with,type,TypeName,"=",QualifiedType(ModulePrefix,TypeName)),")"),"=>",ModuleBody("{",TypeDeclaration(type,TypeBinding(TypeDefinition,"=",QualifiedType(ModulePrefix,TypeName))),";","}"))),";")
+
+# Exception, open and external
+
+exception InvalidDigit(int);
+open Belt;
+[@bs.val] external now: unit => float = "Date.now";
+
+==>
+
+Program(ExceptionDeclaration(exception,ConstructorDefinition,"(",TypeName,")"),";",OpenDeclaration(open,ModulePath(ModuleName)),";",Attribute("[@",AttributeName("."),"]"),ExternalDeclaration(external,VariableDefinition,":",FunctionType(TypeName,"=>",TypeName),"=",String),";")
+
+# Items without semicolons
+
+let a = 1
+let b = a + 1
+
+==>
+
+Program(LetDeclaration(let,Binding(VariableDefinition,"=",Number)),LetDeclaration(let,Binding(VariableDefinition,"=",BinaryExpression(VariableName,ArithOp,Number))))
