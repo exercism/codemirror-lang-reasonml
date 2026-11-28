@@ -100,3 +100,18 @@ test("nothing is offered inside strings and comments", async () => {
   await withholds("let limit = 1;\n/* li‸ */", "limit", "let");
   await withholds('let f = "List.‸"', "map");
 });
+
+test("module members and built-ins carry their types", async () => {
+  const state = EditorState.create({ doc: "let x = List.", extensions: [reasonml()] });
+  const context = new CompletionContext(state, state.doc.length, false);
+  const sources = state.languageDataAt<CompletionSource>("autocomplete", state.doc.length);
+  const details: { [label: string]: string | undefined } = {};
+  for (const source of sources) {
+    const result = (await source(context)) as CompletionResult | null;
+    if (result) for (const option of result.options) details[option.label] = option.detail;
+  }
+  expect(details["map"]).toBe("('a => 'b, list('a)) => list('b)");
+  await offers("let x = Js.Json.‸", "parseExn", "stringify");
+  await offers("let x = Belt.Map.Int.‸", "fromArray");
+  await offers("let s = string_of_i‸", "string_of_int");
+});

@@ -39,7 +39,7 @@ new EditorView({
 - Its autocompletion offers:
   - keywords, and snippets for `let`, a function, `let rec`, `switch`, `if` and `else`, record and variant types, `module`, `module type`, `fun`, an arrow function, `for`, `while`, `try` and `exception`.
   - the built-in values, types and constructors, such as `string_of_int`, `option` and `Some`.
-  - a module's members after its name and a dot, such as `List.map`, `Js.String.split` or `Belt.Option.getWithDefault`. This covers the OCaml 4.06 standard library that BuckleScript ships, the main `Js` modules and the main `Belt` modules. `Option`, `Result`, `Int` and `Float` complete as Belt's modules, which solutions use after `open Belt`.
+  - a module's members after its name and a dot, such as `List.map`, `Js.String.split` or `Belt.Option.getWithDefault`. This covers the OCaml 4.06 standard library that BuckleScript ships, and every `Js` and `Belt` module. Each member shows its type, such as `(list('a), int) => 'a` for `List.nth`. `Option`, `Result`, `Int` and `Float` complete as Belt's modules, which solutions use after `open Belt`.
   - the members of a module declared in the file.
   - the names declared in the file that are in scope at the cursor: values, functions, types, constructors, record fields, exceptions and modules declared above it, and the parameters and pattern variables of the functions, `switch` cases and loops around it.
 
@@ -51,6 +51,18 @@ So `let a = 1` on one line and `let b = 2` on the next parse as two items, while
 
 The cases of a `fun` have no braces around them, so each case body is a single expression.
 A `switch` case body can hold several items separated by semicolons, but a type declaration inside one needs braces.
+
+## Updating the module lists
+
+`src/modules.ts` is generated from the interface files in bs-platform 9, the compiler the ReasonML track builds with. The script reads the OCaml `.mli` and `.ml` files and writes each type in Reason syntax. To regenerate it:
+
+```shell
+npm pack bs-platform@9
+tar xzf bs-platform-9.0.2.tgz
+node scripts/generate-modules.mjs package
+```
+
+The script prints how many members each module has.
 
 ## Prerequisites
 

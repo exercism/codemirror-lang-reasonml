@@ -10,7 +10,7 @@ import {
 import { syntaxTree } from "@codemirror/language";
 import { Text } from "@codemirror/state";
 import { NodeWeakMap, SyntaxNode } from "@lezer/common";
-import { moduleMembers, topModules } from "./modules";
+import { moduleMembers, pervasives, topModules } from "./modules";
 
 /// Snippets for the constructs people write most often in ReasonML.
 export const snippets: readonly Completion[] = [
@@ -51,14 +51,11 @@ const keywords = [
   "mod", "land", "lor", "lxor", "lsl", "lsr", "asr",
 ].map((label) => ({ label, type: "keyword" }));
 
-const values = [
-  "print_endline", "print_string", "print_int", "print_float", "print_newline", "string_of_int",
-  "int_of_string", "int_of_string_opt", "string_of_float", "float_of_string", "float_of_int",
-  "int_of_float", "string_of_bool", "bool_of_string", "char_of_int", "int_of_char", "float",
-  "truncate", "ignore", "fst", "snd", "failwith", "invalid_arg", "raise", "ref", "incr", "decr",
-  "not", "abs", "abs_float", "min", "max", "compare", "succ", "pred", "sqrt", "exp", "log",
-  "log10", "floor", "ceil", "max_int", "min_int", "infinity", "nan",
-].map((label) => ({ label, type: "function" }));
+const values = pervasives.map(([label, detail]) => ({
+  label,
+  detail,
+  type: detail.includes("=>") ? "function" : "variable",
+}));
 
 const types = [
   "int", "float", "string", "char", "bool", "unit", "list", "array", "option", "result", "exn",
@@ -322,7 +319,10 @@ export const moduleCompletionSource: CompletionSource = ifNotIn(
     if (!local && !known) return null;
     const options: Completion[] = [...(local || [])];
     if (known)
-      for (const label of known) options.push({ label, type: /^[A-Z]/.test(label) ? "namespace" : "function" });
+      for (const [label, detail] of known) {
+        if (!detail) options.push({ label, type: "namespace" });
+        else options.push({ label, detail, type: detail.includes("=>") ? "function" : "variable" });
+      }
     return { options, from: match.from + lastDot + 1, validFor: Identifier };
   },
 );
