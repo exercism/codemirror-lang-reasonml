@@ -5,7 +5,7 @@
 This package gives the CodeMirror 6 editor a Lezer grammar for ReasonML 3, with highlighting, indentation, folding and autocompletion.
 Exercism uses it in the in-browser editor for the ReasonML track.
 
-⚠️ To ensure that the package can be integrated on the Exercism website, don't change the packages' versions:
+⚠️ To keep the package working on the Exercism website, don't change the versions of these packages:
 
 ```json
 "@codemirror/language": "^6.10.1",
@@ -39,22 +39,22 @@ new EditorView({
 - Its autocompletion offers:
   - keywords, and snippets for `let`, a function, `let rec`, `switch`, `if` and `else`, record and variant types, `module`, `module type`, `fun`, an arrow function, `for`, `while`, `try` and `exception`.
   - the built-in values, types and constructors, such as `string_of_int`, `option` and `Some`.
-  - a module's members after its name and a dot, such as `List.map`, `Js.String.split` or `Belt.Option.getWithDefault`. This covers the OCaml 4.06 standard library that BuckleScript ships, and every `Js` and `Belt` module. Each member shows its type, such as `(list('a), int) => 'a` for `List.nth`. `Option`, `Result`, `Int` and `Float` complete as Belt's modules, which solutions use after `open Belt`.
+  - a module's members after its name and a dot, such as `List.map`, `Js.String.split` or `Belt.Option.getWithDefault`. This covers the OCaml 4.06 standard library shipped with BuckleScript, and every `Js` and `Belt` module. Each member shows its type, such as `(list('a), int) => 'a` for `List.nth`. `Option`, `Result`, `Int` and `Float` complete as Belt's modules, which solutions use after `open Belt`.
   - the members of a module declared in the file.
   - the names declared in the file that are in scope at the cursor: values, functions, types, constructors, record fields, exceptions and modules declared above it, and the parameters and pattern variables of the functions, `switch` cases and loops around it.
 
 ## How the grammar reads semicolons
 
 Reason separates items with semicolons, but people often leave them out between top-level items.
-The fallback tokenizer in `src/tokens.ts` runs only when the next token can't continue the current item, and then ends the item there.
+When the next token can't continue the current item, the fallback tokenizer in `src/tokens.ts` ends the item there.
 So `let a = 1` on one line and `let b = 2` on the next parse as two items, while `f(x)` followed by `(y)` on the next line still reads as one call.
 
 The cases of a `fun` have no braces around them, so each case body is a single expression.
-A `switch` case body can hold several items separated by semicolons, but a type declaration inside one needs braces.
+A `switch` case body can hold several items separated by semicolons, but a type declaration inside a case body needs braces.
 
 ## Updating the module lists
 
-`src/modules.ts` is generated from the interface files in bs-platform 9, the compiler the ReasonML track builds with. The script reads the OCaml `.mli` and `.ml` files and writes each type in Reason syntax. To regenerate it:
+`src/modules.ts` is generated from the interface files in bs-platform 9, which is the compiler used by the ReasonML track. The script reads the OCaml `.mli` and `.ml` files and writes each type in Reason syntax. To regenerate it:
 
 ```shell
 npm pack bs-platform@9
