@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-reasonml",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "ReasonML language support for CodeMirror",
   "scripts": {
     "prepare": "bun --bun rollup -c",
@@ -38,5 +38,16 @@
     "unplugin-lezer": "^1.0.1",
     "vite": "^5.4.11"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/exercism/codemirror-lang-reasonml.git"
+  },
+  "homepage": "https://github.com/exercism/codemirror-lang-reasonml#readme",
+  "bugs": {
+    "url": "https://github.com/exercism/codemirror-lang-reasonml/issues"
+  },
+  "files": [
+    "dist"
+  ]
 }
