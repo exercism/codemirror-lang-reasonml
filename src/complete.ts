@@ -3,7 +3,6 @@ import {
   CompletionContext,
   CompletionResult,
   CompletionSource,
-  completeFromList,
   ifNotIn,
   snippetCompletion as snip,
 } from "@codemirror/autocomplete";
@@ -11,6 +10,8 @@ import { syntaxTree } from "@codemirror/language";
 import { Text } from "@codemirror/state";
 import { NodeWeakMap, SyntaxNode } from "@lezer/common";
 import { moduleMembers, pervasives, topModules } from "./modules";
+import { completeWords } from "./complete-words";
+import { onlyAtCursor } from "./typed-word";
 
 /// Snippets for the constructs people write most often in ReasonML.
 export const snippets: readonly Completion[] = [
@@ -80,7 +81,7 @@ function afterDot(context: CompletionContext) {
   return context.state.sliceDoc(start - 1, start) == ".";
 }
 
-const globals = completeFromList([...snippets, ...keywords, ...values, ...types, ...constants, ...modules]);
+const globals = completeWords([...snippets, ...keywords, ...values, ...types, ...constants, ...modules]);
 
 /// Completes keywords, snippets, the built-in values, types and constructors,
 /// and the standard modules. After a dot, only a module's members fit, so it
@@ -272,6 +273,7 @@ export const localCompletionSource: CompletionSource = ifNotIn(
     const seen = new Set<string>();
     const add = (option: Completion) => {
       if (!option.label || option.label == word?.text || seen.has(option.label)) return;
+      if (onlyAtCursor(context, option.label)) return;
       seen.add(option.label);
       options.push(option);
     };
